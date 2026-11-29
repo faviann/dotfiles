@@ -33,6 +33,8 @@ setup() {
   bats_require_minimum_version 1.5.0
   export TMPDIR="$BATS_TEST_TMPDIR"
   export USER=tester
+  export HOME="$BATS_TEST_TMPDIR/home"
+  mkdir -p "$HOME"
   export STATE="$BATS_TEST_TMPDIR/stub-state" CALLS="$BATS_TEST_TMPDIR/calls"
   STUBS="$BATS_TEST_TMPDIR/stubs"
   REAL_TOOLS="$BATS_TEST_TMPDIR/real-tools"
@@ -358,4 +360,16 @@ STUB
 
   [[ "$output" == *'not logged in to claude.ai'* ]]
   assert_summary 'Claude Code claude.ai login' skipped
+}
+
+@test "test_tools_in_home_bin_dirs_are_found_from_a_terminal_opened_before_bootstrap" {
+  mkdir -p "$HOME/.local/bin" "$HOME/.nix-profile/bin"
+  mv "$STUBS/az" "$HOME/.local/bin/az"
+  mv "$STUBS/codex" "$HOME/.nix-profile/bin/codex"
+
+  run_setup
+
+  [ "$status" -eq 0 ]
+  assert_summary 'Azure CLI login' 'done'
+  assert_summary 'Codex sign-in' 'done'
 }

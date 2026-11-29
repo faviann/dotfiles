@@ -14,6 +14,11 @@ readonly ADMIN_URL=https://login.tailscale.com/admin/machines
 readonly AZURE_TENANT=800578c0-7c75-4fdd-97ee-87c266708d88
 readonly OPERATOR="${USER:-$(id -un)}"
 
+# A terminal opened before bootstrap has neither directory on PATH yet, and
+# update-agent-tools and Home Manager install into them. Appended, so a PATH
+# that already has them keeps its order.
+PATH="$PATH:$HOME/.local/bin:$HOME/.nix-profile/bin"
+
 readonly STEPS=(
   tailscale_signin
   tailscale_key_expiry
