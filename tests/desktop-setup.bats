@@ -266,14 +266,14 @@ assert_summary() {
   assert_summary 'Claude Code claude.ai login' 'done'
 }
 
-@test "test_azure_that_is_not_logged_in_prompts_for_the_tenant_and_logs_in_by_device_code" {
+@test "test_azure_that_is_not_logged_in_logs_in_to_the_work_tenant_without_asking_for_it" {
   : >"$STATE/az-logged-out"
 
-  run_setup contoso.example
+  run_setup ''
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *'Tenant id or domain'* ]]
-  grep -qxF 'az login --use-device-code --tenant contoso.example' "$CALLS" || fail "no az login: $(calls)"
+  [[ "$output" != *'Tenant id or domain'* ]]
+  grep -qxF 'az login --use-device-code --tenant 800578c0-7c75-4fdd-97ee-87c266708d88' "$CALLS" || fail "no az login: $(calls)"
   [[ "$output" == *'https://microsoft.com/devicelogin'* ]] || fail "device-code instructions were hidden: $output"
   assert_summary 'Azure CLI login' 'done'
 }
@@ -296,7 +296,7 @@ assert_summary() {
   : >"$STATE/az-logged-out"
   printf 'wifi-sync: Wi-Fi networks on this machine that are not in Bitwarden: Cafe.\n' >"$STATE/wifi-reminder"
 
-  # One skip each for the tailscale sign-in, codex, claude, the az tenant, and wifi.
+  # One skip each for the tailscale sign-in, codex, claude, az, and wifi.
   run_setup s s s s s
 
   [ "$status" -eq 0 ]

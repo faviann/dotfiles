@@ -95,7 +95,8 @@ and runs the rest. Answer `s` at any prompt to skip a step. It covers, in order:
 4. `codex login`.
 5. `claude auth login`, which only claude.ai artifacts need. The gateway works
    without it, and the step skips when `claude auth status` already succeeds.
-6. `az login --use-device-code --tenant <tenant>`, as in [Azure CLI login](#azure-cli-login).
+6. `az login --use-device-code` for the work tenant, as in
+   [Azure CLI login](#azure-cli-login).
 7. `wifi-sync`, when the machine holds Wi-Fi networks that Bitwarden does not,
    as in [Bitwarden Wi-Fi items](#bitwarden-wi-fi-items).
 
@@ -177,13 +178,15 @@ For Collie's service-regeneration prerequisites and retry command, see
 Every profile installs the Azure CLI.
 
 Setup does not log in Azure CLI. There is no service principal, so agents act as
-your own account. On a desktop, `desktop-setup` asks for the tenant and runs the
-login below. Log in once; the session in `~/.azure` persists until it goes
-unused for about 90 days:
+your own account. On a desktop, `desktop-setup` runs the login below. Log in
+once; the session in `~/.azure` persists until it goes unused for about 90 days:
 
 ```bash
-az login --use-device-code --tenant <tenant-id-or-domain>
+az login --use-device-code --tenant 800578c0-7c75-4fdd-97ee-87c266708d88
 ```
+
+That is the work tenant, which holds `JES_Subscription` and
+`Jungle_Subscription`. A tenant id is not a secret.
 
 Pass `--tenant`: the device-login page's "Sign in to an organization" option
 404s on `/common/oauth2/undefined`.

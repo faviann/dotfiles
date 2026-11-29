@@ -9,6 +9,9 @@ set -euo pipefail
 readonly GATEWAY_IP=135.119.134.202
 readonly GATEWAY_URL=https://ai-gateway.jungleservices.net/v1/models
 readonly ADMIN_URL=https://login.tailscale.com/admin/machines
+# The work Azure tenant (JES_Subscription, Jungle_Subscription). Not a secret:
+# anyone can look it up from the company's domain.
+readonly AZURE_TENANT=800578c0-7c75-4fdd-97ee-87c266708d88
 readonly OPERATOR="${USER:-$(id -un)}"
 
 readonly STEPS=(
@@ -171,18 +174,15 @@ step_claude_login() {
 }
 
 step_azure_login() {
-  local tenant
   need 'Rerun chezmoi apply to install it.' az || return "$FAILED"
   if az account show >/dev/null 2>&1; then
     ok 'the Azure CLI is logged in'
     return "$DONE"
   fi
-  note 'The Azure CLI is not logged in. Device login needs --tenant; without it the'
-  note "sign-in page's \"Sign in to an organization\" option fails."
-  printf '  Tenant id or domain (s to skip): '
-  read -r tenant || { say; return "$SKIPPED"; }
-  [[ -n "$tenant" && "${tenant,,}" != s ]] || return "$SKIPPED"
-  if ! { az login --use-device-code --tenant "$tenant" >/dev/null && az account show >/dev/null 2>&1; }; then
+  note 'The Azure CLI is not logged in. This runs az login by device code for the'
+  note "work tenant ($AZURE_TENANT); sign in with your work account."
+  proceed 'Log in now?' || return "$SKIPPED"
+  if ! { az login --use-device-code --tenant "$AZURE_TENANT" >/dev/null && az account show >/dev/null 2>&1; }; then
     note 'az login did not complete. Rerun to try again.'
     return "$FAILED"
   fi
