@@ -37,6 +37,12 @@ below.
 
 ## Consequences
 
+New commits carry the GitHub noreply address
+`4932538+faviann@users.noreply.github.com` instead of the Gmail address. History
+and the Moraine author in `home/workstation.nix` still disclose
+`faviann@gmail.com`, and `allowed_signers` keeps it so that older signatures
+keep their principal.
+
 Full git history is kept at the flip, because 106 of its commits reference
 issue and PR numbers that remain live on GitHub, and squashing would sever
 every one of those links.
