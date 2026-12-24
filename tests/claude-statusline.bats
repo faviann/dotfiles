@@ -98,10 +98,30 @@ assert_wall_near() {
   assert_wall_near 5h 5180
 }
 
-@test "a limit with too little use to price a point shows measuring" {
-  pool_line 1 alpha five_hour 4 $((NOW + 10800)) 4
-  week 1 alpha 4 $((NOW + 259200)) 0.1 26
+@test "a limit with no use at all shows measuring" {
+  pool_line 1 alpha five_hour 0 $((NOW + 10800)) 0
+  pool_line 1 alpha seven_day 0 $((NOW + 259200))
+  spend 1 1 $((NOW - 10800))
   [[ $(line2) == "5h measuring │ wk measuring" ]]
+}
+
+@test "a limit with too little use to price well is priced from what there is" {
+  # 4 points for $4 is $1 a point, so $41 an hour against 96 points of headroom.
+  pool_line 1 alpha five_hour 4 $((NOW + 10800)) 4
+  spend 1 41 $((NOW - 10800))
+  assert_wall_near 5h 8430
+}
+
+@test "a quiet pool reuses the last price it measured" {
+  # Measured at $1 a point: 41 points for $41.
+  pool_line 1 alpha five_hour 41 $((NOW + 10800)) 41
+  spend 1 41 $((NOW - 10800))
+  assert_wall_near 5h 5180
+  # Now 2 points for $8 would price $4 a point; the remembered $1 holds.
+  : >"$CACHE/pool"
+  pool_line 1 alpha five_hour 2 $((NOW + 10800)) 8
+  touch -d "@$((NOW + 60))" "$CACHE/pool"
+  assert_wall_near 5h 8600
 }
 
 @test "the weekly rate is total cost over total use in each current window" {
@@ -176,8 +196,15 @@ assert_wall_near() {
 
 @test "capacity waits until both limits are priced" {
   pool_line 1 alpha five_hour 20 $((NOW + 10800)) 20
-  week 1 alpha 4 $((NOW + 259200)) 0 0
+  pool_line 1 alpha seven_day 0 $((NOW + 259200))
+  spend 1 1 $((NOW - 10800))
   [[ $(line3) == "capacity vs fresh measuring" ]]
+}
+
+@test "capacity shows even when the five-hour windows are too quiet to price well" {
+  pool_line 1 alpha five_hour 1 $((NOW + 4200)) 1
+  week 1 alpha 90 $((NOW + 172800)) 1 26
+  [[ $(line3) == "capacity vs fresh 5h "* ]]
 }
 
 @test "last week's use is shown against the pool's weekly capacity" {
