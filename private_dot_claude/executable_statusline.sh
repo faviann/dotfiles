@@ -110,6 +110,7 @@ pool_key="$HOME/.config/claude/gateway-admin-key"
 pool_cache="$cache_dir/pool"
 pool_cost="$cache_dir/pool.cost"
 pool_wall_cache="$cache_dir/pool.wall"
+pool_price="$cache_dir/pool.price"
 admin=https://ai-gateway.jungleservices.net/api/v1/admin
 hdr() { printf 'x-api-key: %s\n' "$(tr -d '[:space:]' <"$pool_key")"; }
 epoch() { if [[ $1 == - ]]; then echo 0; else date -d "$1" +%s; fi; }
@@ -169,7 +170,10 @@ fi
 # their reset.
 # A limit's price is dollars per point of use across the pool, as the accounts
 # share one plan: the weekly one from what each account spent since its
-# window opened, the five-hour one from sub2api's own window cost.
+# window opened, the five-hour one from sub2api's own window cost. A price
+# measured on enough use is remembered in pool.price as "<window> <$ a point>";
+# when the windows are too quiet to measure one, the remembered price stands
+# in, and failing that a rough price from whatever use there is.
 # Then "used <weekly span> <weekly %> <last 5h %> <peak 5h %>": the pace of the
 # last week (or as much as is recorded) as a share of the pool's weekly
 # capacity, and the last and busiest five hours as a share of its five-hour
@@ -179,13 +183,15 @@ fi
 # at zero; or "cap -" until both limits are priced, which gives k, the
 # five-hour budgets in a weekly one.
 pool_wall() {
-  awk -v now="$now" '
+  awk -v now="$now" -v pf="$pool_price" -v pf_new="$pool_price.$$" '
     BEGIN {
       nw = split("five_hour 18000 3600 28800 5h|seven_day 604800 86400 604800 wk", rows, "|")
       for (i = 1; i <= nw; i++) {
         split(rows[i], f, " ")
         order[i] = f[1]; period[f[1]] = f[2]; look[f[1]] = f[3]; hor[f[1]] = f[4]; label[f[1]] = f[5]
       }
+      while ((getline line < pf) > 0) { split(line, f, " "); if (f[2] > 0) known[f[1]] = f[2] }
+      close(pf)
     }
     function add(a, s, e) { n++; amt[n] = a; st[n] = s; ex[n] = e }
     function min(a, b) { return a < b ? a : b }
@@ -209,6 +215,12 @@ pool_wall() {
     # Spend per second across the pool in the hour holding x; the current hour runs to now.
     function rate(x,    h, len) { h = int(x / 3600) * 3600; len = min(h + 3600, now) - h; return len > 0 ? hr[h] / len : 0 }
     function spent(a, e,    i, s) { for (i = 1; i <= nb; i++) if (bt[i] < e && bt[i] + 3600 > a) s += part(i, a, e); return s }
+    # Measured if good, else remembered, else rough; only a measured one is kept.
+    function set_price(w, good, cost, used, rcost, rused) {
+      if (good && cost > 0) { price[w] = known[w] = cost / used; return }
+      if (w in known) { price[w] = known[w]; return }
+      if (rused > 0 && rcost > 0) price[w] = rcost / rused
+    }
     FILENAME == ARGV[1] {
       nb++; bid[nb] = $1; bt[nb] = $2; bc[nb] = $3
       if (!first || $2 < first) first = $2
@@ -220,16 +232,25 @@ pool_wall() {
       if (!($1 in acct)) na++
       nrow[$3]++
       acct[$1] = 1; cu[$1, $3] = $4; cr[$1, $3] = $5
-      # Only windows still open when sub2api recorded them, and weekly ones
-      # with enough use to price.
+      # Only windows still open when sub2api recorded them; weekly ones need
+      # enough use to price well, any use to price roughly.
       if ($6 > 0 && $5 > $6)
         if ($3 == "five_hour") { cost5 += $7; used5 += $4 }
-        else if ($4 >= 5) { wopen[$1] = $5 - period["seven_day"]; seen[$1] = $6; usedw += $4 }
+        else if ($4 > 0) {
+          wopen[$1] = $5 - period["seven_day"]; seen[$1] = $6; rusedw += $4
+          if ($4 >= 5) { wgood[$1] = 1; usedw += $4 }
+        }
     }
     END {
-      if (used5 >= 5 && cost5 > 0) price["five_hour"] = cost5 / used5
-      for (i = 1; i <= nb; i++) if (bid[i] in wopen) costw += part(i, wopen[bid[i]], seen[bid[i]])
-      if (usedw > 0 && costw > 0) price["seven_day"] = costw / usedw
+      set_price("five_hour", used5 >= 5, cost5, used5, cost5, used5)
+      for (i = 1; i <= nb; i++)
+        if (bid[i] in wopen) {
+          c = part(i, wopen[bid[i]], seen[bid[i]]); rcostw += c
+          if (bid[i] in wgood) costw += c
+        }
+      set_price("seven_day", usedw > 0, costw, usedw, rcostw, rusedw)
+      for (w in known) print w, known[w] > pf_new
+      close(pf_new)
       for (i = 1; i <= nb; i++) hr[bt[i]] += bc[i]
       # With a week of history the weekly burn replays the same hour last week,
       # so quiet weekends and busy weekdays land where they fall, scaled by how
@@ -327,6 +348,7 @@ if [[ -s $pool_cost && -s $pool_cache ]]; then
   if [[ ! $pool_wall_cache -nt $pool_cost || ! $pool_wall_cache -nt $pool_cache ]]; then
     pool_wall >"$pool_wall_cache.$$"
     mv -f "$pool_wall_cache.$$" "$pool_wall_cache"
+    if [[ -s $pool_price.$$ ]]; then mv -f "$pool_price.$$" "$pool_price"; else rm -f "$pool_price.$$"; fi
   fi
   first_wall=""
   while read -r label at span pct peak even; do
